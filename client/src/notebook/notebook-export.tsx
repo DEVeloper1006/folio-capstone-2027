@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '@base-ui/react/dialog'
+import { Archive, ChevronRight, FileText, FileType, X } from 'lucide-react'
 import { Button } from '../component-library'
 import { MarkdownDocument } from '../components/markdown-cell'
 import { MathPreview } from '../component-library/math-preview'
@@ -14,6 +15,7 @@ import { cellSource } from './notebook-cells'
 import type { NotebookCell } from './notebook-cells'
 import type { Page } from './page'
 import './notebook-export.css'
+import './notebook-file-dialog.css'
 
 export interface PageExportRequest {
   format: 'pdf' | 'md'
@@ -49,6 +51,7 @@ export function NotebookExport({ page, onClose }: { page: Page; onClose: () => v
   const paper = useRef<HTMLElement>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   /** Keep the printable page mounted until the native operation finishes. */
   function close(open: boolean) {
     if (!open && !busy) onClose()
@@ -77,6 +80,7 @@ export function NotebookExport({ page, onClose }: { page: Page; onClose: () => v
   async function save(format: 'pdf' | 'md') {
     setBusy(true)
     setMessage('')
+    setFailed(false)
     try {
       if (!window.folioDesktop) throw new Error('Open Folio desktop to save a PDF or Markdown export.')
       if (format === 'pdf') {
@@ -86,6 +90,7 @@ export function NotebookExport({ page, onClose }: { page: Page; onClose: () => v
       const result = await window.folioDesktop.exportPage({ ...markdownExport(page), format })
       setMessage(result.canceled ? 'Export canceled. Your page is unchanged.' : `Saved to ${result.path}`)
     } catch (error) {
+      setFailed(true)
       setMessage(error instanceof Error ? error.message : String(error))
     } finally {
       setBusy(false)
@@ -94,11 +99,14 @@ export function NotebookExport({ page, onClose }: { page: Page; onClose: () => v
   /** Save all pages and folder relationships, including editable graphs. */
   async function saveBackup() {
     setBusy(true)
+    setMessage('')
+    setFailed(false)
     try {
       if (!window.folioDesktop) throw new Error('Open Folio desktop to save a backup.')
       const result = await window.folioDesktop.backupRoots()
       setMessage(result.canceled ? 'Backup canceled.' : `Saved to ${result.path}`)
     } catch (error) {
+      setFailed(true)
       setMessage(error instanceof Error ? error.message : String(error))
     } finally {
       setBusy(false)
@@ -124,24 +132,52 @@ export function NotebookExport({ page, onClose }: { page: Page; onClose: () => v
       <Dialog.Root open onOpenChange={close}>
         <Dialog.Portal>
           <Dialog.Backdrop className="focus-cell-backdrop" />
-          <Dialog.Popup className="focus-cell-dialog folder-dialog">
-            <Dialog.Title className="focus-cell-title">Export {page.title || 'Untitled'}</Dialog.Title>
-            <Dialog.Description>PDF preserves the rendered page. Markdown keeps editable text and math, with graph images in a companion folder.</Dialog.Description>
-            <div className="folder-dialog-actions">
-              <Button onClick={savePdf} disabled={busy}>
-                Save PDF
+          <Dialog.Popup className="focus-cell-dialog notebook-file-dialog" aria-busy={busy}>
+            <header className="file-dialog-heading">
+              <div>
+                <Dialog.Title>Export</Dialog.Title>
+                <Dialog.Description>{page.title || 'Untitled'}</Dialog.Description>
+              </div>
+              <Button variant="icon" aria-label="Close Export" onClick={onClose} disabled={busy}>
+                <X size={18} aria-hidden="true" />
               </Button>
-              <Button onClick={saveMarkdown} disabled={busy}>
-                Save Markdown
+            </header>
+            <section className="file-dialog-section" aria-labelledby="export-page-heading">
+              <h3 id="export-page-heading">This page</h3>
+              <Button variant="quiet" className="file-dialog-action" onClick={savePdf} disabled={busy}>
+                <FileText size={20} aria-hidden="true" />
+                <span>
+                  <strong>PDF</strong>
+                  <small>Formatted notes, equations, and graphs. Ready to share.</small>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
               </Button>
-              <Button onClick={onClose} disabled={busy} variant="quiet">
-                Close
+              <Button variant="quiet" className="file-dialog-action" onClick={saveMarkdown} disabled={busy}>
+                <FileType size={20} aria-hidden="true" />
+                <span>
+                  <strong>Markdown</strong>
+                  <small>Editable text and math, with graph images alongside.</small>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
               </Button>
-            </div>
-            <Button onClick={saveBackup} disabled={busy} variant="quiet">
-              Back up all Roots…
-            </Button>
-            <p role="status">{busy ? 'Preparing export…' : message}</p>
+            </section>
+            <section className="file-dialog-section" aria-labelledby="export-backup-heading">
+              <h3 id="export-backup-heading">Entire notebook</h3>
+              <Button variant="quiet" className="file-dialog-action" onClick={saveBackup} disabled={busy}>
+                <Archive size={20} aria-hidden="true" />
+                <span>
+                  <strong>Folio backup</strong>
+                  <small>All Roots, including folders and editable graphs.</small>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+              <p className="file-dialog-note">App settings aren’t included in backups.</p>
+            </section>
+            <footer className="file-dialog-footer">
+              <p className="file-dialog-status" role={failed ? 'alert' : 'status'} data-error={failed || undefined}>
+                {busy ? 'Preparing export…' : message || 'Choose a format, then a place to save.'}
+              </p>
+            </footer>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

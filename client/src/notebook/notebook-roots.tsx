@@ -5,12 +5,15 @@
  */
 import { useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
+import { Archive, ChevronRight, FolderOpen, RotateCcw, Upload, X } from 'lucide-react'
 import { Button } from '../component-library'
+import './notebook-file-dialog.css'
 
 /** Expose filesystem organization and recovery without requiring users to locate hidden app storage. */
 export function NotebookRoots({ path, onReload, onClose }: { path: string; onReload: () => void; onClose: () => void }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   /** Keep a native picker's owner mounted until the operation settles. */
   function close(open: boolean) {
     if (!open && !busy) onClose()
@@ -19,6 +22,7 @@ export function NotebookRoots({ path, onReload, onClose }: { path: string; onRel
   async function run(action: 'open' | 'reveal' | 'reload' | 'backup' | 'restore') {
     setBusy(true)
     setMessage('')
+    setFailed(false)
     try {
       const desktop = window.folioDesktop
       if (!desktop) throw new Error('Local Roots folders are available in Folio desktop.')
@@ -34,6 +38,7 @@ export function NotebookRoots({ path, onReload, onClose }: { path: string; onRel
         setMessage(action === 'open' ? 'Opened the selected folder.' : 'Restored into a new folder. Your previous Roots is unchanged.')
       }
     } catch (error) {
+      setFailed(true)
       setMessage(error instanceof Error ? error.message : String(error))
     } finally {
       setBusy(false)
@@ -63,34 +68,60 @@ export function NotebookRoots({ path, onReload, onClose }: { path: string; onRel
     <Dialog.Root open onOpenChange={close}>
       <Dialog.Portal>
         <Dialog.Backdrop className="focus-cell-backdrop" />
-        <Dialog.Popup className="focus-cell-dialog folder-dialog">
-          <Dialog.Title className="focus-cell-title">Roots</Dialog.Title>
-          <Dialog.Description>Notes are Markdown files in a local folder. Folio keeps block structure and editable graph views in its hidden .folio folder. Keep that folder with your notes.</Dialog.Description>
-          <p className="roots-path">{path || 'No folder loaded'}</p>
-          <div className="folder-dialog-actions">
-            <Button onClick={reveal} disabled={busy}>
-              Show folder
+        <Dialog.Popup className="focus-cell-dialog notebook-file-dialog" aria-busy={busy}>
+          <header className="file-dialog-heading">
+            <div>
+              <Dialog.Title>Roots</Dialog.Title>
+              <Dialog.Description>Your notes, in a folder on this Mac.</Dialog.Description>
+            </div>
+            <Button variant="icon" aria-label="Close Roots" onClick={onClose} disabled={busy}>
+              <X size={18} aria-hidden="true" />
             </Button>
-            <Button onClick={openRoot} disabled={busy}>
-              Open folder…
+          </header>
+          <section className="file-dialog-section" aria-labelledby="roots-folder-heading">
+            <h3 id="roots-folder-heading">Current folder</h3>
+            <div className="file-dialog-location">
+              <FolderOpen size={20} aria-hidden="true" />
+              <span>{path || 'No folder loaded'}</span>
+            </div>
+            <div className="file-dialog-toolbar">
+              <Button onClick={reveal} disabled={busy || !path}>
+                Show folder
+              </Button>
+              <Button onClick={openRoot} disabled={busy}>
+                Open folder…
+              </Button>
+              <Button variant="quiet" onClick={reload} disabled={busy || !path} title="Reload changes made outside Folio">
+                <RotateCcw size={14} aria-hidden="true" /> Reload
+              </Button>
+            </div>
+          </section>
+          <section className="file-dialog-section" aria-labelledby="roots-backup-heading">
+            <h3 id="roots-backup-heading">Backup & restore</h3>
+            <Button variant="quiet" className="file-dialog-action" onClick={backup} disabled={busy}>
+              <Archive size={20} aria-hidden="true" />
+              <span>
+                <strong>Save backup</strong>
+                <small>All pages, folders, and editable graphs in one file.</small>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" />
             </Button>
-            <Button onClick={reload} disabled={busy}>
-              Reload
+            <Button variant="quiet" className="file-dialog-action" onClick={restore} disabled={busy}>
+              <Upload size={20} aria-hidden="true" />
+              <span>
+                <strong>Restore backup</strong>
+                <small>Open a backup in a new folder. Existing notes stay safe.</small>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" />
             </Button>
-          </div>
-          <div className="folder-dialog-actions">
-            <Button onClick={backup} disabled={busy}>
-              Save backup…
-            </Button>
-            <Button onClick={restore} disabled={busy}>
-              Restore backup…
-            </Button>
-          </div>
-          <p>Restoring creates a new folder. Existing notes are kept. App-wide settings stay in your settings file.</p>
-          <p role="status">{busy ? 'Working…' : message}</p>
-          <Button variant="quiet" onClick={onClose} disabled={busy}>
-            Close
-          </Button>
+          </section>
+          <details className="file-dialog-details">
+            <summary>About your files</summary>
+            <p>Notes are Markdown files. Keep the hidden .folio folder and assets with them to preserve block structure and editable graphs. App settings are stored separately and aren’t included in backups.</p>
+          </details>
+          <p className="file-dialog-status" role={failed ? 'alert' : 'status'} data-error={failed || undefined}>
+            {busy ? 'Working…' : message}
+          </p>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
